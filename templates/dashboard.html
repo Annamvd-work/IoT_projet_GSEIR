@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cold Chain Monitoring</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background-color: #f4f6f8;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 800px;
+            padding: 20px;
+        }
+
+        .header-title {
+            font-size: 1.5rem;
+            color: #6c757d;
+            margin-bottom: 20px;
+            font-weight: 500;
+        }
+
+        .dashboard-card {
+            background: #d8dbdf;
+            border-radius: 16px;
+            padding: 40px 30px 25px 30px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.05);
+            text-align: center;
+        }
+
+        .main-title {
+            font-size: 2rem;
+            font-weight: 700;
+            color: #333;
+            margin-bottom: 30px;
+        }
+
+        .cards-grid {
+            display: flex;
+            gap: 20px;
+            justify-content: center;
+            margin-bottom: 30px;
+        }
+
+        .metric-card {
+            background-color: #ffffff;
+            border-radius: 12px;
+            padding: 30px 20px;
+            flex: 1;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.03);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .metric-label {
+            font-size: 1.1rem;
+            color: #7b8a97;
+            margin-bottom: 15px;
+        }
+
+        .metric-value {
+            font-size: 2.8rem;
+            font-weight: bold;
+            color: #212529;
+        }
+
+        .footer-info {
+            color: #6c757d;
+            font-size: 0.95rem;
+            line-height: 1.6;
+        }
+
+        .footer-info p {
+            margin: 4px 0;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1 class="header-title">Résultat attendu : tableau de bord</h1>
+
+        <div class="dashboard-card">
+            <h2 class="main-title">Cold Chain Monitoring</h2>
+
+            <div class="cards-grid">
+                <!-- Carte Température -->
+                <div class="metric-card">
+                    <span class="metric-label">Température</span>
+                    <span class="metric-value">{{ latest_data.temperature|default:"5.3" }} °C</span>
+                </div>
+
+                <!-- Carte Humidité -->
+                <div class="metric-card">
+                    <span class="metric-label">Humidité</span>
+                    <span class="metric-value">{{ latest_data.humidity|default:"62" }} %</span>
+                </div>
+            </div>
+
+            <div class="footer-info">
+                <p>Dernière mesure : {{ latest_data.timestamp|date:"d/m/Y à H:i"|default:"20/10/2026 à 10:30" }}</p>
+                <p>Donnée reçue il y a : {{ seconds_ago|default:"25" }} secondes</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Script pour rafraîchir la page automatiquement toutes les 5 secondes -->
+    <script>
+        setTimeout(function(){
+           location.reload();
+        }, 5000);
+    </script>
+</body>
+</html>
