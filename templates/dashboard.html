@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Cold Chain Monitoring</title>
+    <!-- Import de la bibliothèque ApexCharts -->
+    <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
     <style>
         * {
             box-sizing: border-box;
@@ -18,11 +20,12 @@
             justify-content: center;
             align-items: center;
             min-height: 100vh;
+            padding: 20px 0;
         }
 
         .container {
             width: 100%;
-            max-width: 800px;
+            max-width: 950px;
             padding: 20px;
         }
 
@@ -36,7 +39,7 @@
         .dashboard-card {
             background: #d8dbdf;
             border-radius: 16px;
-            padding: 40px 30px 25px 30px;
+            padding: 40px 30px 30px 30px;
             box-shadow: 0 10px 25px rgba(0,0,0,0.05);
             text-align: center;
         }
@@ -52,7 +55,8 @@
             display: flex;
             gap: 20px;
             justify-content: center;
-            margin-bottom: 30px;
+            margin-bottom: 25px;
+            flex-wrap: wrap;
         }
 
         .metric-card {
@@ -60,6 +64,7 @@
             border-radius: 12px;
             padding: 30px 20px;
             flex: 1;
+            min-width: 220px;
             box-shadow: 0 4px 12px rgba(0,0,0,0.03);
             display: flex;
             flex-direction: column;
@@ -83,17 +88,37 @@
             color: #6c757d;
             font-size: 0.95rem;
             line-height: 1.6;
+            margin-bottom: 30px;
         }
 
         .footer-info p {
             margin: 4px 0;
+        }
+
+        .charts-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+            gap: 20px;
+        }
+
+        .chart-card {
+            background-color: #ffffff;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.03);
+        }
+
+        .chart-card h3 {
+            font-size: 1.1rem;
+            color: #495057;
+            margin-bottom: 10px;
         }
     </style>
 </head>
 <body>
 
     <div class="container">
-        <h1 class="header-title">Résultat attendu : tableau de bord</h1>
+        <h1 class="header-title">Tableau de bord IoT</h1>
 
         <div class="dashboard-card">
             <h2 class="main-title">Cold Chain Monitoring</h2>
@@ -102,28 +127,121 @@
                 <!-- Carte Température -->
                 <div class="metric-card">
                     <span class="metric-label">Température</span>
-                    <span class="metric-value">{{ latest_data.temperature|default:"5.3" }} °C</span>
+                    <span class="metric-value" id="temp-value">{{ latest_data.temperature|default:"--" }} °C</span>
                 </div>
 
                 <!-- Carte Humidité -->
                 <div class="metric-card">
                     <span class="metric-label">Humidité</span>
-                    <span class="metric-value">{{ latest_data.humidity|default:"62" }} %</span>
+                    <span class="metric-value" id="hum-value">{{ latest_data.humidity|default:"--" }} %</span>
                 </div>
             </div>
 
             <div class="footer-info">
-                <p>Dernière mesure : {{ latest_data.timestamp|date:"d/m/Y à H:i"|default:"20/10/2026 à 10:30" }}</p>
-                <p>Donnée reçue il y a : {{ seconds_ago|default:"25" }} secondes</p>
+                <p>Dernière mesure : <span id="last-date">{{ latest_data.date_creation|date:"d/m/Y à H:i:s"|default:"En attente..." }}</span></p>
+                <p>Donnée reçue il y a : <span id="seconds-ago">{{ seconds_ago|default:"0" }}</span> secondes</p>
+            </div>
+
+            <!-- Section Graphiques ApexCharts -->
+            <div class="charts-grid">
+                <div class="chart-card">
+                    <h3>Évolution de la Température (°C)</h3>
+                    <div id="tempChart"></div>
+                </div>
+                <div class="chart-card">
+                    <h3>Évolution de l'Humidité (%)</h3>
+                    <div id="humChart"></div>
+                </div>
             </div>
         </div>
     </div>
 
-    <!-- Script pour rafraîchir la page automatiquement toutes les 5 secondes -->
     <script>
-        setTimeout(function(){
-           location.reload();
-        }, 5000);
+        // 1. Configuration et création du graphique Température (ApexCharts)
+        const tempOptions = {
+            chart: {
+                type: 'area',
+                height: 260,
+                toolbar: { show: false },
+                animations: { enabled: true }
+            },
+            series: [{ name: 'Température (°C)', data: [] }],
+            xaxis: { categories: [] },
+            colors: ['#e63946'],
+            stroke: { curve: 'smooth', width: 3 },
+            dataLabels: { enabled: false },
+            fill: {
+                type: 'gradient',
+                gradient: { shadeIntensity: 1, opacityFrom: 0.4, opacityTo: 0.05 }
+            }
+        };
+        const tempChart = new ApexCharts(document.querySelector("#tempChart"), tempOptions);
+        tempChart.render();
+
+        // 2. Configuration et création du graphique Humidité (ApexCharts)
+        const humOptions = {
+            chart: {
+                type: 'area',
+                height: 260,
+                toolbar: { show: false },
+                animations: { enabled: true }
+            },
+            series: [{ name: 'Humidité (%)', data: [] }],
+            xaxis: { categories: [] },
+            yaxis: { min: 0, max: 100 },
+            colors: ['#1d3557'],
+            stroke: { curve: 'smooth', width: 3 },
+            dataLabels: { enabled: false },
+            fill: {
+                type: 'gradient',
+                gradient: { shadeIntensity: 1, opacityFrom: 0.4, opacityTo: 0.05 }
+            }
+        };
+        const humChart = new ApexCharts(document.querySelector("#humChart"), humOptions);
+        humChart.render();
+
+        // 3. Mise à jour automatique depuis /dht/api/ toutes les 5 secondes
+        async function updateDashboard() {
+            try {
+                const response = await fetch('/dht/api/');
+                const data = await response.json();
+
+                // Prendre les 20 dernières mesures
+                const recentData = data.slice(-20);
+
+                const labels = recentData.map(item => {
+                    const d = new Date(item.date_creation);
+                    return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                });
+                const temps = recentData.map(item => item.temperature);
+                const hums = recentData.map(item => item.humidity);
+
+                // Mise à jour des deux courbes ApexCharts
+                tempChart.updateOptions({ xaxis: { categories: labels } });
+                tempChart.updateSeries([{ data: temps }]);
+
+                humChart.updateOptions({ xaxis: { categories: labels } });
+                humChart.updateSeries([{ data: hums }]);
+
+                // Mise à jour des cartes principales
+                if (recentData.length > 0) {
+                    const last = recentData[recentData.length - 1];
+                    document.getElementById('temp-value').textContent = `${last.temperature} °C`;
+                    document.getElementById('hum-value').textContent = `${last.humidity} %`;
+
+                    const lastDate = new Date(last.date_creation);
+                    document.getElementById('last-date').textContent = lastDate.toLocaleString('fr-FR');
+                    const diffSec = Math.max(0, Math.floor((new Date() - lastDate) / 1000));
+                    document.getElementById('seconds-ago').textContent = diffSec;
+                }
+            } catch (error) {
+                console.error("Erreur de récupération des données :", error);
+            }
+        }
+
+        // Premier chargement immédiat puis toutes les 5 secondes
+        updateDashboard();
+        setInterval(updateDashboard, 5000);
     </script>
 </body>
 </html>
