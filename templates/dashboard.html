@@ -221,26 +221,21 @@
     </div>
     {% endif %}
 
+    <!-- Cartes alimentées automatiquement par la dernière mesure -->
     <div class="cards">
         <div class="card">
             <h3>Température actuelle</h3>
-            <div class="value">
-                {% if derniere_mesure %}{{ derniere_mesure.temperature }} °C{% else %}-- °C{% endif %}
-            </div>
+            <div class="value" id="val-temp">-- °C</div>
             <div class="sub">Seuil : 2.0 °C à 8.0 °C</div>
         </div>
         <div class="card">
             <h3>Humidité actuelle</h3>
-            <div class="value">
-                {% if derniere_mesure %}{{ derniere_mesure.humidity }} %{% else %}-- %{% endif %}
-            </div>
+            <div class="value" id="val-hum">-- %</div>
             <div class="sub">Capteur DHT11</div>
         </div>
         <div class="card">
             <h3>Dernière mise à jour</h3>
-            <div class="value" style="font-size: 1.2rem; padding-top: 8px;">
-                {% if derniere_mesure %}{{ derniere_mesure.date_creation|date:"d/m/Y H:i:s" }}{% else %}Aucune donnée{% endif %}
-            </div>
+            <div class="value" id="val-date" style="font-size: 1.2rem; padding-top: 8px;">Chargement...</div>
             <div class="sub">Actualisation auto : 10s</div>
         </div>
     </div>
@@ -307,6 +302,9 @@
 </div>
 
 <script>
+    // =========================================================
+    // 1. GESTION DE L'ALARME SONORE EN BOUCLE JUSQU'À RÉPONSE
+    // =========================================================
     const alerteEnCours = document.body.getAttribute('data-alerte') === 'true';
 
     let audioCtx = null;
@@ -376,16 +374,39 @@
         document.removeEventListener('click', debloquerAuClic);
     });
 
+    // =========================================================
+    // 2. CHARGEMENT DES DERNIÈRES VALEURS + GRAPHIQUE
+    // =========================================================
     fetch('/dht/get/')
         .then(response => response.json())
         .then(result => {
-            const mesures = (result.data || []).slice(-20);
+            const toutes = result.data || [];
+
+            // Mise à jour des 3 cartes avec la dernière mesure enregistrée
+            if (toutes.length > 0) {
+                const derniere = toutes[toutes.length - 1];
+                const t = derniere.temperature !== undefined ? derniere.temperature : derniere.temp;
+                const h = derniere.humidity !== undefined ? derniere.humidity : derniere.hum;
+                const rawDate = derniere.date_creation || derniere.dt || derniere.created_at || '';
+
+                document.getElementById('val-temp').textContent = (t !== undefined ? t : '--') + ' °C';
+                document.getElementById('val-hum').textContent = (h !== undefined ? h : '--') + ' %';
+
+                const d = new Date(rawDate);
+                document.getElementById('val-date').textContent = isNaN(d) ? rawDate : d.toLocaleString('fr-FR');
+            } else {
+                document.getElementById('val-date').textContent = 'Aucune donnée';
+            }
+
+            // Tracé des 20 dernières mesures sur le graphique
+            const mesures = toutes.slice(-20);
             const labels = mesures.map(m => {
-                const d = new Date(m.date_creation);
-                return isNaN(d) ? m.date_creation : d.toLocaleTimeString('fr-FR');
+                const rawDate = m.date_creation || m.dt || m.created_at || '';
+                const d = new Date(rawDate);
+                return isNaN(d) ? rawDate : d.toLocaleTimeString('fr-FR');
             });
-            const temps = mesures.map(m => m.temperature);
-            const hums = mesures.map(m => m.humidity);
+            const temps = mesures.map(m => m.temperature !== undefined ? m.temperature : m.temp);
+            const hums = mesures.map(m => m.humidity !== undefined ? m.humidity : m.hum);
 
             const ctx = document.getElementById('dhtChart').getContext('2d');
             new Chart(ctx, {
@@ -419,8 +440,11 @@
                 }
             });
         })
-        .catch(err => console.error("Erreur chargement graphique :", err));
+        .catch(err => console.error("Erreur chargement données :", err));
 
+    // =========================================================
+    // 3. ACTUALISATION AUTOMATIQUE TOUTES LES 10 SECONDES
+    // =========================================================
     setInterval(() => {
         const actif = document.activeElement;
         if (!actif || actif.tagName !== 'INPUT') {
