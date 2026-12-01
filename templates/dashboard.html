@@ -203,11 +203,16 @@
         // 3. Mise à jour automatique depuis /dht/api/ toutes les 5 secondes
         async function updateDashboard() {
             try {
-                const response = await fetch('/dht/api/');
-                const data = await response.json();
+                const response = await fetch('/dht/api/', {
+                    headers: { 'Accept': 'application/json' }
+                });
+                const result = await response.json();
+
+                // Extraction automatique du tableau même s'il est encapsulé dans {"data": [...]}
+                const list = Array.isArray(result) ? result : (result.data || Object.values(result).find(Array.isArray) || []);
 
                 // Prendre les 20 dernières mesures
-                const recentData = data.slice(-20);
+                const recentData = list.slice(-20);
 
                 const labels = recentData.map(item => {
                     const d = new Date(item.date_creation);
@@ -218,10 +223,10 @@
 
                 // Mise à jour des deux courbes ApexCharts
                 tempChart.updateOptions({ xaxis: { categories: labels } });
-                tempChart.updateSeries([{ data: temps }]);
+                tempChart.updateSeries([{ name: 'Température (°C)', data: temps }]);
 
                 humChart.updateOptions({ xaxis: { categories: labels } });
-                humChart.updateSeries([{ data: hums }]);
+                humChart.updateSeries([{ name: 'Humidité (%)', data: hums }]);
 
                 // Mise à jour des cartes principales
                 if (recentData.length > 0) {
