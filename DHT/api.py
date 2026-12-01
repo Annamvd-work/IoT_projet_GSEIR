@@ -24,10 +24,11 @@ EMAIL_3 = EMAIL_1
 
 def envoyer_telegram(chat_ids, message):
     if not TELEGRAM_TOKEN:
-        return "TELEGRAM_TOKEN manquant dans settings.py"
+        return "TELEGRAM_TOKEN manquant"
     url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
+    # Détection fiable de PythonAnywhere
     proxies = None
-    if "PYTHONANYWHERE_DOMAIN" in os.environ:
+    if os.path.exists("/home/Annamvd") or "PYTHONANYWHERE_DOMAIN" in os.environ:
         proxies = {
             "http": "http://proxy.server:3128",
             "https": "http://proxy.server:3128",
@@ -42,25 +43,25 @@ def envoyer_telegram(chat_ids, message):
                     proxies=proxies,
                     timeout=10,
                 )
-                resultats.append(f"Telegram {cid}: HTTP {r.status_code} - {r.text}")
+                resultats.append(f"OK ({r.status_code})")
             except Exception as e:
-                resultats.append(f"Erreur Telegram {cid}: {e}")
+                resultats.append(f"Erreur TG: {e}")
     return " | ".join(resultats)
 
 
 def envoyer_email(emails, sujet, message):
     destinataires = [e for e in emails if e]
     if not destinataires:
-        return "Aucun email configuré"
+        return "Aucun email"
     try:
         send_mail(
             subject=sujet,
             message=message,
             from_email=settings.EMAIL_HOST_USER,
             recipient_list=destinataires,
-            fail_silently=False,
+            fail_silently=True,
         )
-        return f"Email envoyé à {destinataires}"
+        return "Email tenté"
     except Exception as e:
         return f"Erreur Email: {e}"
 
@@ -87,35 +88,13 @@ class Dhtviews(generics.ListCreateAPIView):
         if serializer.is_valid():
             mesure = serializer.save()
             temp = mesure.temperature
-            debug_alertes = "Température normale (aucune alerte envoyée)"
+            debug_alertes = "Température normale"
 
             inc, _ = Incident.objects.get_or_create(id=1)
 
             if temp < TEMP_MIN or temp > TEMP_MAX:
-                inc.is_active = True
-                inc.compteur += 1
-                inc.save()
-
-                if not (inc.ack_1 or inc.ack_2 or inc.ack_3):
-                    msg = (
-                        f"🚨 ALERTE CHAÎNE DU FROID (Incident #{inc.compteur})\n"
-                        f"Température relevée : {temp} °C (Plage : {TEMP_MIN}°C - {TEMP_MAX}°C)\n"
-                        f"Humidité : {mesure.humidity} %\n"
-                        f"👉 Accusez réception ici : {DASHBOARD_URL}"
-                    )
-                    sujet = f"Alerte Température ({temp}°C) - Incident #{inc.compteur}"
-
-                    if 1 <= inc.compteur <= 3:
-                        debug_alertes = envoyer_alerte([CHAT_ID_1], [EMAIL_1], sujet, msg + "\n[Niveau 1 : Responsable 1]")
-                    elif 4 <= inc.compteur <= 6:
-                        debug_alertes = envoyer_alerte([CHAT_ID_1, CHAT_ID_2], [EMAIL_1, EMAIL_2], sujet, msg + "\n[Niveau 2 : Responsables 1 & 2]")
-                    else:
-                        debug_alertes = envoyer_alerte([CHAT_ID_1, CHAT_ID_2, CHAT_ID_3], [EMAIL_1, EMAIL_2, EMAIL_3], sujet, msg + "\n[Niveau 3 : Responsables 1, 2 & 3]")
-                else:
-                    debug_alertes = "Incident déjà acquitté (ack actif) : envoi d'alerte suspendu"
-            else:
-                if inc.is_active or inc.compteur > 0:
-                    inc.is_active = False
+                # Si l'incident précédent avait été acquitté, on repart proprement à 0
+                if inc.ack_1 or inc.ack_2 or inc.ack_3:
                     inc.compteur = 0
                     inc.ack_1 = False
                     inc.msg_1 = ""
@@ -123,7 +102,45 @@ class Dhtviews(generics.ListCreateAPIView):
                     inc.msg_2 = ""
                     inc.ack_3 = False
                     inc.msg_3 = ""
-                    inc.save()
+
+                inc.is_active = True
+                inc.compteur += 1
+                inc.save()
+
+                msg = (
+                    f"🚨 ALERTE CHAÎNE DU FROID (Alerte #{inc.compteur})\n"
+                    f"Température relevée : {temp} °C (Plage : {TEMP_MIN}°C - {TEMP_MAX}°C)\n"
+                    f"Humidité : {mesure.humidity} %\n"
+                    f"👉 Accusez réception ici : {DASHBOARD_URL}"
+                )
+                sujet = f"Alerte Température ({temp}°C) - Alerte #{inc.compteur}"
+
+                if 1 <= inc.compteur <= 3:
+                    debug_alertes = envoyer_alerte(
+                        [CHAT_ID_1], [EMAIL_1], sujet,
+                        msg + "\n[Niveau 1 : Responsable 1]"
+                    )
+                elif 4 <= inc.compteur <= 6:
+                    debug_alertes = envoyer_alerte(
+                        [CHAT_ID_1, CHAT_ID_2], [EMAIL_1, EMAIL_2], sujet,
+                        msg + "\n[Niveau 2 : Responsables 1 & 2]"
+                    )
+                else:
+                    debug_alertes = envoyer_alerte(
+                        [CHAT_ID_1, CHAT_ID_2, CHAT_ID_3], [EMAIL_1, EMAIL_2, EMAIL_3], sujet,
+                        msg + "\n[Niveau 3 : Responsables 1, 2 & 3]"
+                    )
+            else:
+                # Retour à la normale : réinitialisation complète
+                inc.is_active = False
+                inc.compteur = 0
+                inc.ack_1 = False
+                inc.msg_1 = ""
+                inc.ack_2 = False
+                inc.msg_2 = ""
+                inc.ack_3 = False
+                inc.msg_3 = ""
+                inc.save()
 
             reponse_data = dict(serializer.data)
             reponse_data["alertes_debug"] = debug_alertes

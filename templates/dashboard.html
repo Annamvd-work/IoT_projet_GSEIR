@@ -97,14 +97,14 @@
             color: #94a3b8;
             margin-top: 6px;
         }
-        .ack-section {
+        .ack-section, .history-section, .chart-section {
             background: white;
             padding: 22px;
             border-radius: 10px;
             box-shadow: 0 2px 6px rgba(0,0,0,0.06);
             margin-bottom: 20px;
         }
-        .ack-section h2 {
+        .ack-section h2, .history-section h2, .chart-section h2 {
             margin-top: 0;
             font-size: 1.15rem;
             color: #1e293b;
@@ -120,10 +120,6 @@
             border-radius: 8px;
             padding: 15px;
             background: #f8fafc;
-        }
-        .ack-box.done {
-            background: #f0fdf4;
-            border-color: #86efac;
         }
         .ack-box h4 {
             margin: 0 0 10px 0;
@@ -150,20 +146,19 @@
         .ack-box button:hover {
             background: #b91c1c;
         }
-        .badge-done {
-            display: inline-block;
-            background: #16a34a;
-            color: white;
-            padding: 4px 10px;
-            border-radius: 999px;
-            font-size: 0.8rem;
-            margin-bottom: 6px;
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.92rem;
         }
-        .chart-section {
-            background: white;
-            padding: 22px;
-            border-radius: 10px;
-            box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+        th, td {
+            text-align: left;
+            padding: 10px 12px;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        th {
+            background: #f8fafc;
+            color: #475569;
         }
         #audio-banner {
             display: none;
@@ -188,7 +183,7 @@
         }
     </style>
 </head>
-<body data-alerte="{% if incident.is_active and not incident.ack_1 and not incident.ack_2 and not incident.ack_3 %}true{% else %}false{% endif %}">
+<body data-alerte="{% if incident.is_active %}true{% else %}false{% endif %}">
 <div class="container">
 
     <header>
@@ -197,7 +192,7 @@
     </header>
 
     <div id="audio-banner">
-        🔇 Alarme en attente d'autorisation du navigateur.
+        🔇 Alarme sonore prête (cliquez pour activer le son dans le navigateur).
         <button type="button" onclick="activerSon()">🔊 Activer l'alarme sonore</button>
     </div>
 
@@ -207,13 +202,13 @@
             🚨 INCIDENT EN COURS — Température hors plage autorisée (2°C – 8°C)
         </div>
         <div>
-            Compteur d'alertes : {{ incident.compteur }}
+            Alerte n° {{ incident.compteur }}
         </div>
     </div>
     {% else %}
     <div class="banner-status status-ok">
         <div>
-            ✅ SYSTÈME NORMAL — Température conforme (2°C – 8°C)
+            ✅ SYSTÈME EN VEILLE / NORMAL — Prêt pour la surveillance (2°C – 8°C)
         </div>
         <div>
             Compteur : 0
@@ -221,7 +216,6 @@
     </div>
     {% endif %}
 
-    <!-- Cartes alimentées automatiquement par la dernière mesure -->
     <div class="cards">
         <div class="card">
             <h3>Température actuelle</h3>
@@ -242,69 +236,77 @@
 
     {% if incident.is_active %}
     <div class="ack-section">
-        <h2>📋 Acquittement de l'incident (Arrête l'alarme et l'escalade)</h2>
+        <h2>📋 Accuser réception (Arrête l'alarme et archive votre réponse)</h2>
         <div class="ack-grid">
 
-            <div class="ack-box {% if incident.ack_1 %}done{% endif %}">
+            <div class="ack-box">
                 <h4>Responsable 1 (Alertes 1 à 3)</h4>
-                {% if incident.ack_1 %}
-                    <span class="badge-done">✔ Acquitté</span>
-                    <p><strong>Commentaire :</strong> {{ incident.msg_1|default:"Pris en charge" }}</p>
-                {% else %}
-                    <form method="post">
-                        {% csrf_token %}
-                        <input type="hidden" name="responsable" value="1">
-                        <input type="text" name="commentaire" placeholder="Votre commentaire d'intervention..." required>
-                        <button type="submit">Accuser réception (Resp. 1)</button>
-                    </form>
-                {% endif %}
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="responsable" value="1">
+                    <input type="text" name="commentaire" placeholder="Votre réponse / action menée..." required>
+                    <button type="submit">Accuser réception (Resp. 1)</button>
+                </form>
             </div>
 
-            <div class="ack-box {% if incident.ack_2 %}done{% endif %}">
+            <div class="ack-box">
                 <h4>Responsable 2 (Alertes 4 à 6)</h4>
-                {% if incident.ack_2 %}
-                    <span class="badge-done">✔ Acquitté</span>
-                    <p><strong>Commentaire :</strong> {{ incident.msg_2|default:"Pris en charge" }}</p>
-                {% else %}
-                    <form method="post">
-                        {% csrf_token %}
-                        <input type="hidden" name="responsable" value="2">
-                        <input type="text" name="commentaire" placeholder="Votre commentaire d'intervention..." required>
-                        <button type="submit">Accuser réception (Resp. 2)</button>
-                    </form>
-                {% endif %}
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="responsable" value="2">
+                    <input type="text" name="commentaire" placeholder="Votre réponse / action menée..." required>
+                    <button type="submit">Accuser réception (Resp. 2)</button>
+                </form>
             </div>
 
-            <div class="ack-box {% if incident.ack_3 %}done{% endif %}">
+            <div class="ack-box">
                 <h4>Responsable 3 (Alertes 7+)</h4>
-                {% if incident.ack_3 %}
-                    <span class="badge-done">✔ Acquitté</span>
-                    <p><strong>Commentaire :</strong> {{ incident.msg_3|default:"Pris en charge" }}</p>
-                {% else %}
-                    <form method="post">
-                        {% csrf_token %}
-                        <input type="hidden" name="responsable" value="3">
-                        <input type="text" name="commentaire" placeholder="Votre commentaire d'intervention..." required>
-                        <button type="submit">Accuser réception (Resp. 3)</button>
-                    </form>
-                {% endif %}
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="responsable" value="3">
+                    <input type="text" name="commentaire" placeholder="Votre réponse / action menée..." required>
+                    <button type="submit">Accuser réception (Resp. 3)</button>
+                </form>
             </div>
 
         </div>
     </div>
     {% endif %}
 
+    {% if historique_reponses %}
+    <div class="history-section">
+        <h2>🗂️ Historique des réponses et acquittements</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Date & Heure</th>
+                    <th>Intervenant</th>
+                    <th>Alerte atteinte</th>
+                    <th>Réponse enregistrée</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in historique_reponses %}
+                <tr>
+                    <td>{{ item.date }}</td>
+                    <td><strong>{{ item.responsable }}</strong></td>
+                    <td>Alerte #{{ item.alerte_num }}</td>
+                    <td>{{ item.commentaire }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+
     <div class="chart-section">
-        <h2 style="margin-top:0; font-size:1.15rem;">📈 Historique Température & Humidité</h2>
+        <h2>📈 Historique Température & Humidité</h2>
         <canvas id="dhtChart" height="100"></canvas>
     </div>
 
 </div>
 
 <script>
-    // =========================================================
-    // 1. GESTION DE L'ALARME SONORE EN BOUCLE JUSQU'À RÉPONSE
-    // =========================================================
     const alerteEnCours = document.body.getAttribute('data-alerte') === 'true';
 
     let audioCtx = null;
@@ -374,15 +376,11 @@
         document.removeEventListener('click', debloquerAuClic);
     });
 
-    // =========================================================
-    // 2. CHARGEMENT DES DERNIÈRES VALEURS + GRAPHIQUE
-    // =========================================================
     fetch('/dht/get/')
         .then(response => response.json())
         .then(result => {
             const toutes = result.data || [];
 
-            // Mise à jour des 3 cartes avec la dernière mesure enregistrée
             if (toutes.length > 0) {
                 const derniere = toutes[toutes.length - 1];
                 const t = derniere.temperature !== undefined ? derniere.temperature : derniere.temp;
@@ -398,7 +396,6 @@
                 document.getElementById('val-date').textContent = 'Aucune donnée';
             }
 
-            // Tracé des 20 dernières mesures sur le graphique
             const mesures = toutes.slice(-20);
             const labels = mesures.map(m => {
                 const rawDate = m.date_creation || m.dt || m.created_at || '';
@@ -442,9 +439,6 @@
         })
         .catch(err => console.error("Erreur chargement données :", err));
 
-    // =========================================================
-    // 3. ACTUALISATION AUTOMATIQUE TOUTES LES 10 SECONDES
-    // =========================================================
     setInterval(() => {
         const actif = document.activeElement;
         if (!actif || actif.tagName !== 'INPUT') {
