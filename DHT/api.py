@@ -1,3 +1,4 @@
+import os
 import requests
 from django.conf import settings
 from django.core.mail import send_mail
@@ -23,20 +24,34 @@ EMAIL_3 = EMAIL_1
 
 def envoyer_telegram(chat_ids, message):
     if not TELEGRAM_TOKEN:
-        return
+        return "TELEGRAM_TOKEN manquant dans settings.py"
     url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
+    proxies = None
+    if "PYTHONANYWHERE_DOMAIN" in os.environ:
+        proxies = {
+            "http": "http://proxy.server:3128",
+            "https": "http://proxy.server:3128",
+        }
+    resultats = []
     for cid in chat_ids:
         if cid:
             try:
-                requests.post(url, json={"chat_id": cid, "text": message}, timeout=10)
+                r = requests.post(
+                    url,
+                    json={"chat_id": cid, "text": message},
+                    proxies=proxies,
+                    timeout=10,
+                )
+                resultats.append(f"Telegram {cid}: HTTP {r.status_code} - {r.text}")
             except Exception as e:
-                print(f"Erreur Telegram ({cid}): {e}")
+                resultats.append(f"Erreur Telegram {cid}: {e}")
+    return " | ".join(resultats)
 
 
 def envoyer_email(emails, sujet, message):
     destinataires = [e for e in emails if e]
     if not destinataires:
-        return
+        return "Aucun email configuré"
     try:
         send_mail(
             subject=sujet,
@@ -45,13 +60,15 @@ def envoyer_email(emails, sujet, message):
             recipient_list=destinataires,
             fail_silently=False,
         )
+        return f"Email envoyé à {destinataires}"
     except Exception as e:
-        print(f"Erreur Email: {e}")
+        return f"Erreur Email: {e}"
 
 
 def envoyer_alerte(chat_ids, emails, sujet, message):
-    envoyer_telegram(chat_ids, message)
-    envoyer_email(emails, sujet, message)
+    res_tg = envoyer_telegram(chat_ids, message)
+    res_mail = envoyer_email(emails, sujet, message)
+    return {"telegram": res_tg, "email": res_mail}
 
 
 @api_view(['GET'])
@@ -70,6 +87,7 @@ class Dhtviews(generics.ListCreateAPIView):
         if serializer.is_valid():
             mesure = serializer.save()
             temp = mesure.temperature
+            debug_alertes = "Température normale (aucune alerte envoyée)"
 
             inc, _ = Incident.objects.get_or_create(id=1)
 
@@ -88,11 +106,13 @@ class Dhtviews(generics.ListCreateAPIView):
                     sujet = f"Alerte Température ({temp}°C) - Incident #{inc.compteur}"
 
                     if 1 <= inc.compteur <= 3:
-                        envoyer_alerte([CHAT_ID_1], [EMAIL_1], sujet, msg + "\n[Niveau 1 : Responsable 1]")
+                        debug_alertes = envoyer_alerte([CHAT_ID_1], [EMAIL_1], sujet, msg + "\n[Niveau 1 : Responsable 1]")
                     elif 4 <= inc.compteur <= 6:
-                        envoyer_alerte([CHAT_ID_1, CHAT_ID_2], [EMAIL_1, EMAIL_2], sujet, msg + "\n[Niveau 2 : Responsables 1 & 2]")
+                        debug_alertes = envoyer_alerte([CHAT_ID_1, CHAT_ID_2], [EMAIL_1, EMAIL_2], sujet, msg + "\n[Niveau 2 : Responsables 1 & 2]")
                     else:
-                        envoyer_alerte([CHAT_ID_1, CHAT_ID_2, CHAT_ID_3], [EMAIL_1, EMAIL_2, EMAIL_3], sujet, msg + "\n[Niveau 3 : Responsables 1, 2 & 3]")
+                        debug_alertes = envoyer_alerte([CHAT_ID_1, CHAT_ID_2, CHAT_ID_3], [EMAIL_1, EMAIL_2, EMAIL_3], sujet, msg + "\n[Niveau 3 : Responsables 1, 2 & 3]")
+                else:
+                    debug_alertes = "Incident déjà acquitté (ack actif) : envoi d'alerte suspendu"
             else:
                 if inc.is_active or inc.compteur > 0:
                     inc.is_active = False
@@ -105,5 +125,7 @@ class Dhtviews(generics.ListCreateAPIView):
                     inc.msg_3 = ""
                     inc.save()
 
-            return Response(serializer.data, status=status.HTTP_201_CREATED)
+            reponse_data = dict(serializer.data)
+            reponse_data["alertes_debug"] = debug_alertes
+            return Response(reponse_data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
